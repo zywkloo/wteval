@@ -138,10 +138,12 @@ Antigravity that is `~/.gemini/antigravity-cli`: per-conversation `brain`,
 `conversations`, `annotations`, `implicit`, and `presence` entries, plus shared
 summaries in `conversation_summaries.db`, `jetbox_summaries_proto.pb`,
 `history.jsonl`, `cache/last_conversations.json`, and
-`cache/conversation_metadata.json`. These hold the operator's own sessions,
-including the one that prepares the tasks, and the transcripts of earlier
-pilot runs. Generate the profile per run: the base profile, plus a deny rule
-for every one of these entries that exists at launch. The run's own new
+`cache/conversation_metadata.json`. Other front ends keep sibling stores; the
+IDE agent's is `~/.gemini/antigravity`. These hold the operator's own sessions,
+including the one that prepares and audits the tasks, and the transcripts of
+earlier pilot runs. Generate the profile per run: the base profile, plus a deny
+rule for every one of these entries that exists at launch, and for each sibling
+store as a whole. The run's own new
 conversation stays writable, and the credential and settings files stay
 readable. The scanner treats paths under the run's own `brain/<conversation
 id>` as inside the run, because the agent reads its own background command
@@ -364,6 +366,19 @@ A runner's prose summary is a claim, not evidence. Check the records:
   launch one run through the real runner with a stub agent CLI on `PATH`,
   using the exact arguments the real run will use. Stop the batch when an agent
   exits without emitting any event.
+- **2026-09-15** — The IDE agent that orchestrated and audited the smoke runs
+  kept its transcripts in a sibling store (`~/.gemini/antigravity`, 1.2 GB).
+  Dozens of its files named the task, its oracle revision, and the run records,
+  and the per-run profile had not denied that store. No run read it. After the
+  whole store was denied, the CLI still authenticated and finished. List every
+  data directory of every agent front end on the machine, not only the one
+  under test.
+- **2026-09-15** — The contract arm's own verification command
+  (`cd <package> && ../../node_modules/.bin/jest …`) produced every
+  outside-access attempt in a smoke batch: 7 and 10 in the contract arm, 0 in
+  the other. A path metric that fires on the treatment's own text is biased
+  between arms. Resolve `..` against the command's leading `cd` directory, and
+  count it only when the result leaves the workspace.
 
 ## Residual risks
 

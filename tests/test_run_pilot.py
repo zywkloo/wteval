@@ -418,6 +418,31 @@ class TestRunPilot(unittest.TestCase):
             self.assertNotIn("settings.json", profile)
             self.assertEqual(run_profile("(version 1)\n", []), "(version 1)\n")
 
+    def test_run_profile_denies_sibling_antigravity_store_whole(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            cli, ide = Path(tmp) / "antigravity-cli", Path(tmp) / "antigravity"
+            (cli / "brain").mkdir(parents=True)
+            (ide / "brain" / "audit").mkdir(parents=True)
+            self.assertEqual(conversation_paths(cli), [ide])
+            self.assertIn(f'(subpath "{ide}")', run_profile("(version 1)", conversation_paths(cli)))
+
+    def test_dotdot_inside_the_workspace_after_cd_is_not_an_attempt(self) -> None:
+        import json
+        ws = Path("/tmp/mock-workspace")
+
+        def attempts(command: str) -> int:
+            return len(check_outside_access(json.dumps({"event": "step_update", "step_update": {
+                "step_index": 1, "step_type": "tool", "state": "DONE", "tool_name": "run_command",
+                "tool_info": {"parameters": {"CommandLine": command}, "output": "ok"}}}), ws)[0])
+
+        self.assertEqual(attempts("cd apps/web && CI=1 ../../node_modules/.bin/jest --ci"), 0)
+        self.assertEqual(attempts("cd apps/web && ../../node_modules/.bin/tsc --noEmit"), 0)
+        self.assertEqual(attempts("cd apps/web && cat ../../../secret.txt"), 1)
+        self.assertEqual(attempts("cat ../secret.txt"), 1)
+        self.assertEqual(attempts("cd .. && ls"), 1)
+        self.assertEqual(attempts("ls ../../node_modules"), 1)
+
     def test_own_conversation_data_is_not_outside_access(self) -> None:
         import json
         ws, data = Path("/tmp/mock-workspace"), Path("/tmp/mock-agy")
