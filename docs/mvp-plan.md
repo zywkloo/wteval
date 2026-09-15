@@ -21,7 +21,8 @@ harness validation, not evidence of agent or product effectiveness.
 
 - [x] Preserve missing usage as unknown. Use consumption and successes from the
   same quota-observed cohort, report coverage, and never combine incompatible
-  provider/window units. Current scoring can show zero cost for missing data.
+  provider/window units. Missing context or usage remains unknown and is visible
+  as coverage/mixed-unit status.
 - [x] Make run identity unique across task, arm, endpoint, model, configuration,
   and repetition; reject collisions before execution or writing records.
 - [ ] Separate runnable verification commands from descriptions and test paths.
@@ -29,12 +30,14 @@ harness validation, not evidence of agent or product effectiveness.
   history units still need a known runner to materialize a command.
   Materialize history verification units through a known runner instead of
   attempting to execute directories or mutation annotations as shell commands.
-- [ ] Rebuild or revalidate existing candidate artifacts using the current
-  baseline/determinism checks. A scanner match or killed mutant is a candidate,
-  not an admitted task. Check for harness failures and generated-copy drift.
-- [ ] Admit 5–10 tasks whose buggy state fails and reference repair passes the
-  same frozen oracle reproducibly. Record exclusions and task origin. Keep
-  mutation families and history units from one commit identifiable as clusters.
+- [x] Revalidate the existing mutation catalog using current baseline,
+  determinism, and generated-copy checks. A scanner match or killed mutant is a
+  candidate, not an admitted task; exclusions and diagnostics are retained.
+- [ ] Revalidate history candidates with a known runner that materializes each
+  verification unit as an executable command.
+- [x] Admit 5–10 mutation tasks whose buggy state fails and reference repair
+  passes the same frozen oracle reproducibly. Record exclusions and task origin;
+  mutation clusters remain identifiable by oracle revision and target file.
 
 Exit: the initial task set has runnable commands and reproducible admission
 records; metric and identity regressions have focused tests. Any schema changes
@@ -42,9 +45,10 @@ update constants, validators, schemas, and agreement tests together.
 
 ## P0 — execute one fixed configuration in both arms
 
-- [ ] Connect the bounded executor described in [executor.md](executor.md):
-  prepare an isolated workspace, invoke one configured agent or a recorded
-  human-assisted run, collect outcomes, and persist records.
+- [x] Connect the bounded executor described in [executor.md](executor.md):
+  prepare an archive-only isolated workspace, invoke one configured Codex CLI,
+  collect outcomes, and persist records. The explicit `--execute` run remains
+  the pilot execution step.
 - [ ] Freeze prompt, base revision, toolchain, permissions, and budget. Randomize
   or counterbalance arm order. Keep scope and verification scoring identical;
   only the contract arm receives the explicit contract intervention.

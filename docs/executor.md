@@ -1,7 +1,7 @@
-# Two-arm capability executor (design + stub)
+# Two-arm capability executor
 
-> Status: interface and stub. The agent seam is defined; a real runner is not
-> yet wired. Reviewed 2026-09-11; the active implementation order is in
+> Status: bounded adapter implemented for Codex and Antigravity; the full pilot
+> still requires an explicit `--execute` invocation. Reviewed 2026-09-14; the active order is in
 > [MVP plan](mvp-plan.md).
 
 ## Pipeline
@@ -11,7 +11,7 @@ unified task pool (origin=mutation|history)
         │  build_schedule()
         ▼
 run schedule  =  task × arm(contract|no_contract) × agent
-        │  execute_one()  ← Runner (the only non-deterministic seam)
+        │  run_pilot.py  ← one fixed agent configuration (Codex or Antigravity)
         ▼
 capability-run record  →  run_capability.py scores the two arms
 ```
@@ -63,15 +63,16 @@ for `task_id` (no charset restriction) but violates `run_id`'s
 `^[A-Za-z0-9._:-]{1,127}$` pattern. `safe_run_id()` strips invalid chars before
 assembling `run_id`.
 
-## Not built yet (the actual run)
+## Bounded pilot adapter
 
-- worktree checkout + mutation/verification injection;
-- `execute_one()`'s check/verify invocation against a live repo;
-- a real agent runner (Codex/Claude/human).
-
-`scripts/run_executor.py` currently only expands and writes the schedule; there
-is no `--dry-run` flag and no execution mode. Treat schedule output as a plan,
-not a completed run.
+`scripts/run_pilot.py` implements the bounded path. It creates an archive-only
+base workspace, removes recorded reference copies, invokes one fixed agent CLI
+(Codex, or Antigravity inside a per-run Seatbelt profile), checks the agent
+workspace against an evaluator-owned task contract, then runs the frozen
+verification command without network in a fresh scoring workspace where only
+the files in the declared scope are copied. Without `--execute` it only writes
+a seeded, counterbalanced manifest; no model call occurs. The operating
+procedure is in [pilot-runbook.md](pilot-runbook.md).
 
 ## P0 implementation acceptance
 
