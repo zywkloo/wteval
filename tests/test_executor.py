@@ -68,6 +68,7 @@ class ExecutorTests(unittest.TestCase):
     def test_gate_result_maps_exit_codes(self) -> None:
         self.assertEqual(gate_result(0), "pass")
         self.assertEqual(gate_result(2), "fail")
+        self.assertEqual(gate_result(None), "unavailable")
 
     def test_build_run_record_passes_schema(self) -> None:
         task = _task("mut-001-eq->ne", "mutation")

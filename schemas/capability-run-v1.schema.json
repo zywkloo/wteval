@@ -69,7 +69,8 @@
         "check": { "enum": ["pass", "fail", "skip", "unavailable"] },
         "verify": { "enum": ["pass", "fail", "skip", "unavailable"] },
         "repair_rounds": { "type": "integer", "minimum": 0 },
-        "replan": { "type": "boolean" }
+        "replan": { "type": "boolean" },
+        "agent_status": { "enum": ["completed", "agent_failed", "timeout", "unavailable"] }
       }
     },
     "usage": {
@@ -79,10 +80,22 @@
       "properties": {
         "reported_tokens": { "type": ["number", "null"], "minimum": 0 },
         "subscription_quota_delta": { "type": ["number", "null"], "minimum": 0 },
+        "quota_context": { "$ref": "#/$defs/quota_context" },
         "source": { "type": "string", "minLength": 1 },
         "source_confidence": {
           "enum": ["authoritative", "reported", "inferred", "unavailable"]
         }
+      }
+    },
+    "quota_context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "bucket", "window", "unit"],
+      "properties": {
+        "provider": { "type": "string", "minLength": 1 },
+        "bucket": { "type": "string", "minLength": 1 },
+        "window": { "type": "string", "minLength": 1 },
+        "unit": { "type": "string", "minLength": 1 }
       }
     }
   }

@@ -28,6 +28,7 @@ HUMAN_DECISIONS = ("accept", "override", "dismiss", "pending")
 SOURCE_CONFIDENCE = ("authoritative", "reported", "inferred", "unavailable")
 
 GATE_RESULTS = ("pass", "fail", "skip", "unavailable")
+AGENT_STATUSES = ("completed", "agent_failed", "timeout", "unavailable")
 
 ADVISOR_POLICIES = ("always", "low-confidence", "shadow", "off")
 
@@ -173,10 +174,12 @@ CAPABILITY_TASK_OPTIONAL = (
 )
 
 CAPABILITY_RESULT_REQUIRED = ("check", "verify", "repair_rounds", "replan")
+CAPABILITY_RESULT_OPTIONAL = ("agent_status",)
 
 CAPABILITY_USAGE_REQUIRED = ("source", "source_confidence")
 
-CAPABILITY_USAGE_OPTIONAL = ("reported_tokens", "subscription_quota_delta")
+CAPABILITY_USAGE_OPTIONAL = ("reported_tokens", "subscription_quota_delta", "quota_context")
+QUOTA_CONTEXT_REQUIRED = ("provider", "bucket", "window", "unit")
 
 ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:-]{1,127}$"
 
