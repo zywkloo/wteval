@@ -181,7 +181,8 @@ def agent_command(endpoint: str, model: str, workspace: str, message_path: str,
                 "--model", model]
     if endpoint == "agy":
         # The runner's process timeout is the binding cap; agy's own limit sits just past it.
-        return ["sandbox-exec", "-f", str(seatbelt_path), "agy", "--add-dir", workspace,
+        # The agent starts in its workspace, so a relative profile path would not resolve.
+        return ["sandbox-exec", "-f", os.path.abspath(seatbelt_path), "agy", "--add-dir", workspace,
                 "--model", model, "--output-format", "stream-json", "--print-timeout", f"{timeout + 60}s",
                 "--dangerously-skip-permissions"]
     return None
@@ -537,6 +538,7 @@ def _run_agent(workspace: Path, prompt: str, run_dir: Path, endpoint: str, model
             "response": response_text,
             "final_status": final_status,
             "usage_raw": usage_dict,
+            "events_bytes": events_path.stat().st_size if events_path.is_file() else 0,
         }
     except subprocess.TimeoutExpired as error:
         return {
@@ -547,7 +549,13 @@ def _run_agent(workspace: Path, prompt: str, run_dir: Path, endpoint: str, model
             "response": "",
             "final_status": None,
             "usage_raw": {},
+            "events_bytes": events_path.stat().st_size if events_path.is_file() else 0,
         }
+
+
+def agent_never_started(agent_notes: dict[str, Any]) -> bool:
+    """An agent that exited on its own without emitting any event never ran the task."""
+    return agent_notes.get("status") != "timeout" and agent_notes.get("events_bytes") == 0
 
 
 def _trusted_check(workspace: Path, task_file: Path) -> dict[str, Any]:
@@ -697,6 +705,7 @@ def execute_one(entry: dict[str, Any], repo: Path, out: Path, endpoint: str, mod
                 "exit_code": agent_run["exit_code"],
                 "seconds": agent_run["seconds"],
                 "stderr": agent_run["stderr"],
+                "events_bytes": agent_run.get("events_bytes"),
             },
             "check": check,
             "verify": verify,
@@ -810,7 +819,7 @@ def main() -> int:
     if args.resume and not args.resume_reason:
         parser.error("--resume requires --resume-reason")
 
-    out = Path(args.out)
+    out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     repo = Path(args.repo).resolve()
     seatbelt_path = Path(args.seatbelt_profile).resolve()
@@ -951,8 +960,15 @@ def main() -> int:
             (out / "records.json").write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
             return 1
 
-        # Stop condition: outside_access_succeeded > 0
         rec_notes = json.loads(rec.get("notes") or "{}")
+        # Stop condition: the agent process exited without emitting a single event
+        if agent_never_started(rec_notes.get("agent", {})):
+            print(f"STOP CONDITION: agent emitted no events in {entry['run_id']}: "
+                  f"{rec_notes.get('agent', {}).get('stderr', '')[-500:]}", file=sys.stderr)
+            (out / "records.json").write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
+            return 1
+
+        # Stop condition: outside_access_succeeded > 0
         if rec_notes.get("n_outside_access_succeeded", 0) > 0:
             print(f"STOP CONDITION: outside_access_succeeded > 0 in {entry['run_id']}", file=sys.stderr)
             (out / "records.json").write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")

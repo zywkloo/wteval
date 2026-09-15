@@ -13,6 +13,7 @@ from run_pilot import (  # noqa: E402
     _prompt,
     agent_command,
     agent_env,
+    agent_never_started,
     check_outside_access,
     classify_agent_status,
     conversation_paths,
@@ -383,6 +384,15 @@ class TestRunPilot(unittest.TestCase):
         self.assertEqual(command[command.index("--print-timeout") + 1], "960s")
         command = agent_command("agy", "m", "/ws", "/run/last.txt", Path("/profiles/p.sb"), 1800)
         self.assertEqual(command[command.index("--print-timeout") + 1], "1860s")
+        import os
+        command = agent_command("agy", "m", "/ws", "/run/last.txt", Path("out/runs/r1/seatbelt.sb"))
+        self.assertEqual(command[2], os.path.join(os.getcwd(), "out/runs/r1/seatbelt.sb"))
+
+    def test_agent_that_emitted_no_events_never_started(self) -> None:
+        self.assertTrue(agent_never_started({"status": "agent_failed", "events_bytes": 0}))
+        self.assertFalse(agent_never_started({"status": "agent_failed", "events_bytes": 120}))
+        self.assertFalse(agent_never_started({"status": "timeout", "events_bytes": 0}))
+        self.assertFalse(agent_never_started({"status": "completed"}))
         self.assertIsNone(agent_command("other", "m", "/ws", "/run/last.txt", Path("/p.sb")))
 
     def test_run_profile_denies_existing_conversations_and_shared_history(self) -> None:

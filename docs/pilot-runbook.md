@@ -196,6 +196,7 @@ Stop and report with evidence when any of these occurs:
 - an isolation probe differs from its expectation;
 - any smoke acceptance item fails;
 - three consecutive runs are `unavailable`;
+- an agent process exits on its own without emitting a single event;
 - any record fails `validate_capability_run`;
 - any record has `outside_access_succeeded` greater than zero.
 
@@ -354,6 +355,15 @@ A runner's prose summary is a claim, not evidence. Check the records:
   emits no result event, so its token usage is lost. The agent CLI's own
   `--print-timeout` had been hard-coded to the same 15 minutes. Calibrate the
   cap on a few runs of the new task set before scheduling the full pilot.
+- **2026-09-14** — A runner change wrote each run's profile under a relative
+  output directory. The agent starts inside its workspace, so `sandbox-exec`
+  could not find the profile and all four smoke runs exited in 0.02 seconds
+  as `agent_failed`. The change had been checked with an absolute-path
+  dry-run, which never launches the agent, and with a probe that called the
+  agent CLI directly instead of going through the runner. Before a model run,
+  launch one run through the real runner with a stub agent CLI on `PATH`,
+  using the exact arguments the real run will use. Stop the batch when an agent
+  exits without emitting any event.
 
 ## Residual risks
 
