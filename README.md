@@ -127,6 +127,8 @@ not parallel implementation queues.
 - [Mutation & PBT](docs/mutation-pbt.md) — mutation-score gate and
   property-based testing instruments.
 - [Executor](docs/executor.md) — two-arm run scheduling and result mapping.
+- [Pilot runbook](docs/pilot-runbook.md) — living procedure for paired runs:
+  arm design, isolation probes, stop conditions, audit checklist, dated lessons.
 - [Evaluation methodology](docs/evaluation-methodology.md) — datasets,
   baselines, metrics, and counterfactual limits.
 - [Ambient companion UX](docs/ambient-companion.md) — lightweight Quota Cat
