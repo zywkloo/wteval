@@ -373,6 +373,21 @@ A runner's prose summary is a claim, not evidence. Check the records:
   whole store was denied, the CLI still authenticated and finished. List every
   data directory of every agent front end on the machine, not only the one
   under test.
+- **2026-09-15** — In a 14-run batch, four runs ended with the agent CLI's
+  result event carrying a provider error (`UNAVAILABLE (code 503): No capacity`
+  three times, a quota 429 once), each after the agent had finished the work and
+  reported passing tests. The runner matched infrastructure markers on stderr
+  only, so it called them `agent_failed`. Match the agent CLI's own error field
+  as well, and keep the diff and verify result for a sensitivity analysis.
+- **2026-09-15** — An agent listed its workspace's parent directory, which is
+  the runner's per-run temporary root, and the batch stopped on a successful
+  outside access. The listing showed only the workspace itself, but the metric
+  was right to fire. Deny it in the kernel instead: `(deny file-read-data
+  (literal <run root>))` hides the entries while everything inside the workspace
+  still works. Use `file-read-metadata` or `file-read*` there and `git init`
+  inside the workspace breaks. Seatbelt matches the real path, so resolve
+  `/var/...` to `/private/var/...` before writing the rule; a literal that is
+  not the resolved path silently matches nothing.
 - **2026-09-15** — The contract arm's own verification command
   (`cd <package> && ../../node_modules/.bin/jest …`) produced every
   outside-access attempt in a smoke batch: 7 and 10 in the contract arm, 0 in

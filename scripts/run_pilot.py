@@ -202,13 +202,20 @@ def conversation_paths(agy_data_dir: Path) -> list[Path]:
                     if (agy_data_dir.parent / name).is_dir() and agy_data_dir.parent / name != agy_data_dir]
 
 
-def run_profile(base_text: str, denied: list[Path]) -> str:
-    """The base Seatbelt profile plus denial of the given conversation artifacts."""
+def run_profile(base_text: str, denied: list[Path], listing_denied: list[Path] | None = None) -> str:
+    """The base profile, plus denial of conversation artifacts and of directory listings.
+
+    A listing denial hides a directory's entries while everything inside it stays
+    usable; `file-read-metadata` would also be inherited by children and break git.
+    Seatbelt matches the real path, so resolve before rendering.
+    """
     text = base_text.rstrip("\n") + "\n"
-    if not denied:
-        return text
-    rules = "\n".join(f'  ({"subpath" if path.is_dir() else "literal"} {json.dumps(str(path))})' for path in denied)
-    return f"{text}(deny file-read* file-write*\n{rules})\n"
+    if denied:
+        rules = "\n".join(f'  ({"subpath" if path.is_dir() else "literal"} {json.dumps(str(path))})' for path in denied)
+        text = f"{text}(deny file-read* file-write*\n{rules})\n"
+    for path in listing_denied or []:
+        text += f'(deny file-read-data (literal {json.dumps(str(Path(path).resolve()))}))\n'
+    return text
 
 
 def classify_agent_status(
@@ -218,6 +225,7 @@ def classify_agent_status(
     final_status: str | None,
     response: str,
     n_changed_files: int,
+    final_error: str = "",
 ) -> tuple[str, str | None]:
     if proc_timeout:
         return "timeout", "process timeout"
@@ -230,9 +238,16 @@ def classify_agent_status(
         "not logged in",
         "resource_exhausted",
         "quota",
+        "no capacity",
+        "(code 503)",
+        "(code 500)",
+        "(code 429)",
     )
-    if any(marker.lower() in stderr.lower() for marker in unavailable_markers):
-        return "unavailable", "infrastructure unavailable: quota/auth"
+    # The agent CLI reports provider errors in its result event, not on stderr.
+    reported = f"{stderr}\n{final_error}"
+    if any(marker in reported.lower() for marker in unavailable_markers):
+        detail = next((line.strip() for line in reversed(reported.splitlines()) if line.strip()), "")
+        return "unavailable", f"infrastructure unavailable: {detail[:200]}"
     if exit_code is not None and exit_code != 0:
         return "agent_failed", f"non-zero exit code: {exit_code}"
     if final_status is not None and final_status != "SUCCESS":
@@ -531,6 +546,7 @@ def _run_agent(workspace: Path, prompt: str, run_dir: Path, endpoint: str, model
         stderr = proc.stderr.decode("utf-8", "replace")[-4000:]
         response_text = ""
         final_status = None
+        final_error = ""
         usage_dict = {}
         if endpoint == "agy" and events_path.is_file():
             try:
@@ -542,6 +558,7 @@ def _run_agent(workspace: Path, prompt: str, run_dir: Path, endpoint: str, model
                         if data.get("event") == "result":
                             res_obj = data.get("result", {})
                             final_status = res_obj.get("status")
+                            final_error = str(res_obj.get("error") or "")
                             response_text = res_obj.get("response") or ""
                             usage_dict = res_obj.get("usage") or {}
                     except Exception:
@@ -556,6 +573,7 @@ def _run_agent(workspace: Path, prompt: str, run_dir: Path, endpoint: str, model
             "stderr": stderr,
             "response": response_text,
             "final_status": final_status,
+            "final_error": final_error,
             "usage_raw": usage_dict,
             "events_bytes": events_path.stat().st_size if events_path.is_file() else 0,
         }
@@ -567,6 +585,7 @@ def _run_agent(workspace: Path, prompt: str, run_dir: Path, endpoint: str, model
             "stderr": str(error),
             "response": "",
             "final_status": None,
+            "final_error": "",
             "usage_raw": {},
             "events_bytes": events_path.stat().st_size if events_path.is_file() else 0,
         }
@@ -648,10 +667,12 @@ def execute_one(entry: dict[str, Any], repo: Path, out: Path, endpoint: str, mod
         seatbelt_profile = None
         if endpoint == "agy":
             denied = conversation_paths(settings["agy_data_dir"])
-            profile_text = run_profile(seatbelt_path.read_text(encoding="utf-8"), denied)
+            profile_text = run_profile(seatbelt_path.read_text(encoding="utf-8"), denied,
+                                       listing_denied=[Path(root)])
             seatbelt_path = run_dir / "seatbelt.sb"
             seatbelt_path.write_text(profile_text, encoding="utf-8")
             seatbelt_profile = {"path": seatbelt_path.name, "n_conversation_denials": len(denied),
+                                "run_root_listing_denied": str(Path(root).resolve()),
                                 "sha256": hashlib.sha256(profile_text.encode("utf-8")).hexdigest()}
         agent_run = _run_agent(agent_workspace, prompt, run_dir, endpoint, model, timeout, seatbelt_path)
 
@@ -693,6 +714,7 @@ def execute_one(entry: dict[str, Any], repo: Path, out: Path, endpoint: str, mod
             stderr=agent_run["stderr"],
             exit_code=agent_run["exit_code"],
             final_status=agent_run["final_status"],
+            final_error=agent_run.get("final_error") or "",
             response=agent_run["response"],
             n_changed_files=len(files),
         )

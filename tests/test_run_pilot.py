@@ -418,6 +418,31 @@ class TestRunPilot(unittest.TestCase):
             self.assertNotIn("settings.json", profile)
             self.assertEqual(run_profile("(version 1)\n", []), "(version 1)\n")
 
+    def test_provider_errors_in_the_result_event_are_infrastructure(self) -> None:
+        status, reason = classify_agent_status(
+            proc_timeout=False, stderr="", exit_code=0, final_status="ERROR", response="done",
+            n_changed_files=3,
+            final_error="API error (attempt 1): UNAVAILABLE (code 503): No capacity available for model x")
+        self.assertEqual(status, "unavailable")
+        self.assertIn("503", reason)
+        status, _ = classify_agent_status(
+            proc_timeout=False, stderr="", exit_code=0, final_status="ERROR", response="done",
+            n_changed_files=3,
+            final_error="RESOURCE_EXHAUSTED (code 429): Individual quota reached. Resets in 2m0s.")
+        self.assertEqual(status, "unavailable")
+        status, _ = classify_agent_status(
+            proc_timeout=False, stderr="", exit_code=0, final_status="ERROR", response="done",
+            n_changed_files=3, final_error="model refused the task")
+        self.assertEqual(status, "agent_failed")
+
+    def test_run_profile_denies_listing_the_run_root(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            profile = run_profile("(version 1)", [], listing_denied=[root])
+            self.assertIn(f'(deny file-read-data (literal "{root.resolve()}"))', profile)
+            self.assertNotIn("file-read-metadata", profile)
+
     def test_run_profile_denies_sibling_antigravity_store_whole(self) -> None:
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
