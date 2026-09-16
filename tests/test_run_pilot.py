@@ -21,6 +21,7 @@ from run_pilot import (  # noqa: E402
     detect_contract_tamper,
     map_check_status,
     map_verify_status,
+    resume_version_error,
     run_profile,
 )
 from wteval.executor import Agent, build_schedule, safe_run_id  # noqa: E402
@@ -523,6 +524,36 @@ class TestRunPilot(unittest.TestCase):
         att, succ = check_outside_access(event("git fetch origin",
                                                "fatal: 'origin' does not appear to be a git repository"), ws)
         self.assertEqual((len(att), len(succ)), (1, 0))
+
+
+class TestResumeGuards(unittest.TestCase):
+    def test_a_resume_refuses_a_changed_agent_version(self) -> None:
+        self.assertIsNone(resume_version_error("1.2.3", "1.2.3", False))
+        self.assertIsNone(resume_version_error(None, "1.2.3", False))
+        self.assertIsNone(resume_version_error("1.2.2", None, False))
+        self.assertIsNone(resume_version_error("1.2.2", "1.2.3", True))
+        message = resume_version_error("1.2.2", "1.2.3", False)
+        self.assertIn("1.2.2 -> 1.2.3", message)
+
+
+class TestBaseProfile(unittest.TestCase):
+    def test_paths_are_resolved_and_rendered_once(self) -> None:
+        import tempfile
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from make_base_profile import base_profile, resolve
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            (home / "Documents").mkdir(parents=True)
+            (home / ".gitconfig").write_text("")
+            self.assertEqual(resolve("~/Documents", home), Path(tmp).resolve() / "home/Documents")
+            self.assertEqual(resolve("/usr/bin", home), Path("/usr/bin"))
+            profile = base_profile([resolve("~/Documents", home)], [resolve("~/.gitconfig", home)])
+        self.assertTrue(profile.startswith("(version 1)\n(allow default)\n(deny file-read* file-write*\n"))
+        self.assertIn(f'  (subpath "{Path(tmp).resolve() / "home/Documents"}")', profile)
+        self.assertIn(f'  (literal "{Path(tmp).resolve() / "home/.gitconfig"}"))', profile)
+        self.assertIn('(deny process-exec (literal "/usr/bin/security"))', profile)
+        self.assertIn("com.apple.securityd", profile)
+        self.assertNotIn("~", profile)
 
 
 if __name__ == "__main__":

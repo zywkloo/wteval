@@ -154,6 +154,21 @@ directories left off the list, writes elsewhere, and the scoring stage, whose
 verify step executes agent-edited code outside the sandbox. Apple has
 deprecated `sandbox-exec`.
 
+### Moving a pilot to another machine
+
+The profile is machine-specific and fails silently when it is wrong, so
+regenerate it there instead of copying it:
+`scripts/make_base_profile.py --out <profile> --deny-dir … --deny-file …`
+expands every path against that machine's home directory, resolves symlinks,
+and prints the paths that do not exist there. Then run the probes and one
+stub-agent launch on the new machine before any model run.
+
+Carry over: the offline mirror, the schedule, the admission output, the
+dependency cache (it is large; an offline install cannot rebuild it without a
+warm package store), and the partial run directory if the batch resumes.
+Install the same agent CLI version, the same package manager and runtime, and
+the evaluator CLI, then compare every version against the manifest.
+
 ## 6. Scoring and record rules
 
 - After the agent exits, in both arms, hash `.worktree-task.md`, rewrite it with
@@ -373,6 +388,10 @@ A runner's prose summary is a claim, not evidence. Check the records:
   whole store was denied, the CLI still authenticated and finished. List every
   data directory of every agent front end on the machine, not only the one
   under test.
+- **2026-09-15** — The agent CLI updated itself between the smoke batch and the
+  full run (1.2.2 to 1.2.3), which the manifests recorded but nothing checked.
+  Two CLI versions are two configurations. A resume now refuses to start when
+  the version differs from its manifest.
 - **2026-09-15** — In a 14-run batch, four runs ended with the agent CLI's
   result event carrying a provider error (`UNAVAILABLE (code 503): No capacity`
   three times, a quota 429 once), each after the agent had finished the work and

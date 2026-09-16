@@ -801,6 +801,15 @@ def execute_one(entry: dict[str, Any], repo: Path, out: Path, endpoint: str, mod
     return record
 
 
+def resume_version_error(recorded: str | None, current: str | None, allow: bool) -> str | None:
+    """Two agent CLI versions are two configurations; a resume must not mix them silently."""
+    if allow or not recorded or not current or recorded == current:
+        return None
+    return (f"agent CLI version changed since the manifest: {recorded} -> {current}. "
+            "Runs from two versions are not one configuration. Start a new output directory, "
+            "install the recorded version, or pass --allow-agent-version-change to record the mix.")
+
+
 def _load_schedule(path: Path) -> list[dict[str, Any]]:
     payload = json.loads(path.read_text(encoding="utf-8"))
     schedule = payload["schedule"]
@@ -847,6 +856,8 @@ def main() -> int:
     parser.add_argument("--execute", action="store_true", help="invoke agent; default only writes manifest")
     parser.add_argument("--resume", action="store_true", help="resume execution from existing manifest and skip already completed runs")
     parser.add_argument("--resume-reason", default=None, help="recorded in the resume manifest; required with --resume")
+    parser.add_argument("--allow-agent-version-change", action="store_true",
+                        help="resume even though the agent CLI version differs from the manifest")
     parser.add_argument("--seatbelt-profile", default=str(DEFAULT_SEATBELT_PATH),
                         help="base Seatbelt profile wrapped around the agent process")
     parser.add_argument("--agy-data-dir", default=str(DEFAULT_AGY_DATA_DIR),
@@ -943,6 +954,11 @@ def main() -> int:
         "schedule_sha256": schedule_sha256,
     }
     if args.resume:
+        version_error = resume_version_error(manifest_data.get("agy_version"), agy_version,
+                                             args.allow_agent_version_change)
+        if version_error:
+            print(f"Error: {version_error}", file=sys.stderr)
+            return 1
         runs_to_execute = [
             entry["run_id"] for entry in schedule
             if not (out / "runs" / entry["run_id"] / "record.json").is_file()
