@@ -105,7 +105,8 @@ nothing. Two variants of this bit us: a profile written for one machine's home
 directory, and a literal `/var/…` path that Seatbelt never matches because it
 resolves to `/private/var/…`. Render the profile from the current machine's
 home directory, resolve every path through `realpath`, and print the paths that
-do not exist there.
+do not exist there. [seatbelt-symlink-probe.md](seatbelt-symlink-probe.md)
+records a reproducible probe of the symlink case.
 
 ## Probing
 
