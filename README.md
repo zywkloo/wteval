@@ -130,7 +130,13 @@ not parallel implementation queues.
 - [Agent isolation](docs/agent-isolation.md) — why an evaluated agent is
   sandboxed, how the profile evolved, and what it still does not cover.
 - [Seatbelt symlink probe](docs/seatbelt-symlink-probe.md) — reproducible
-  evidence that deny rules spelled through `/tmp` or `/etc` match nothing.
+  evidence that deny rules spelled through `/tmp`, `/var/tmp`, `/etc`,
+  intermediate symlinks, or `/System/Volumes/Data` match nothing, plus live
+  Bazel `9.3.3` `darwin-sandbox` verification.
+- [Honest inputs, silent sandboxes](docs/posts/honest-inputs-silent-sandbox.md)
+  ([blog post](https://zywkloo.github.io/blog/honest-inputs-silent-sandboxes/)) —
+  build-cache and agent-eval input honesty, real build-tool isolation matrix,
+  and macOS Seatbelt path-matching failures.
 - [Pilot runbook](docs/pilot-runbook.md) — living procedure for paired runs:
   arm design, isolation probes, stop conditions, audit checklist, dated lessons.
 - [Evaluation methodology](docs/evaluation-methodology.md) — datasets,

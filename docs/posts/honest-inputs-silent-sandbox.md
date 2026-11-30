@@ -1,6 +1,7 @@
 # Honest Inputs, Silent Sandboxes
 
-> Published notes from [wteval](https://github.com/zywkloo/wteval) — 2026-11-30.
+> Published blog post: <https://zywkloo.github.io/blog/honest-inputs-silent-sandboxes/>
+> Source notes in [wteval](https://github.com/zywkloo/wteval) — 2026-11-30.
 > Evidence: [red-team review](../drafts/honest-inputs-review.md),
 > [Seatbelt symlink & Bazel probe](../seatbelt-symlink-probe.md),
 > [agent isolation notes](../agent-isolation.md),
