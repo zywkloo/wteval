@@ -37,6 +37,7 @@ class RunnerResult:
     repair_rounds: int = 0
     replan: bool = False
     notes: str = ""
+    status: str = "completed"
 
 
 class Runner(Protocol):
@@ -75,6 +76,13 @@ def build_schedule(
                         "agent": asdict(agent),
                         "task": task["task"],
                     }
+                    context = {
+                        key: task[key]
+                        for key in ("scope", "off_limits", "admission", "statement")
+                        if key in task
+                    }
+                    if context:
+                        entry["context"] = context
                     entry["run_id"] = safe_run_id(
                         entry["task_id"], arm, agent, repetition
                     )
@@ -100,8 +108,10 @@ def safe_run_id(task_id: str, arm: str, agent: Agent | dict[str, str], repetitio
     return f"cap-{safe_task}-{safe_arm}-r{safe_repetition}-{digest}"
 
 
-def gate_result(exit_code: int) -> str:
+def gate_result(exit_code: int | None) -> str:
     """Map a check/verify exit code to the capability-run gate enum."""
+    if exit_code is None:
+        return "unavailable"
     return "pass" if exit_code == 0 else "fail"
 
 
@@ -128,6 +138,7 @@ def build_run_record(
             "verify": gate_result(verify_exit),
             "repair_rounds": runner_result.repair_rounds,
             "replan": runner_result.replan,
+            "agent_status": runner_result.status,
         },
         "usage": runner_result.usage
         or {"source": "unavailable", "source_confidence": "unavailable"},

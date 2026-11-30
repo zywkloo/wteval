@@ -104,6 +104,10 @@ class SchemaAgreementTests(unittest.TestCase):
         self.assertEqual(tuple(task["properties"]["origin"]["enum"]), constants.TASK_ORIGINS)
         result = schema["$defs"]["result"]
         self.assertEqual(tuple(result["required"]), constants.CAPABILITY_RESULT_REQUIRED)
+        self.assertEqual(
+            set(result["properties"]),
+            set(constants.CAPABILITY_RESULT_REQUIRED) | set(constants.CAPABILITY_RESULT_OPTIONAL),
+        )
         usage = schema["$defs"]["usage"]
         self.assertEqual(tuple(usage["required"]), constants.CAPABILITY_USAGE_REQUIRED)
         self.assertEqual(
@@ -111,6 +115,10 @@ class SchemaAgreementTests(unittest.TestCase):
             set(constants.CAPABILITY_USAGE_REQUIRED) | set(constants.CAPABILITY_USAGE_OPTIONAL),
         )
         self.assertEqual(tuple(schema["properties"]["arm"]["enum"]), constants.ARMS)
+        context = schema["$defs"]["quota_context"]
+        self.assertEqual(tuple(context["required"]), constants.QUOTA_CONTEXT_REQUIRED)
+        self.assertEqual(set(context["properties"]), set(constants.QUOTA_CONTEXT_REQUIRED))
+        self.assertEqual(usage["properties"]["quota_context"]["$ref"], "#/$defs/quota_context")
 
     def test_enums(self) -> None:
         labels = load("example-v1.schema.json")["$defs"]["labels"]["properties"]

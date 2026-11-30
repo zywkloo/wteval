@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .constants import ARMS
+from .constants import ARMS, QUOTA_CONTEXT_REQUIRED
 from .validate import format_errors, validate_capability_run
 
 
@@ -90,37 +90,90 @@ def _rate(success: int, n: int) -> dict[str, Any]:
     return {"n": n, "count": success, "rate": success / n, "ci95": [lo, hi]}
 
 
+def _agent_status(run: dict[str, Any]) -> str:
+    status = run["result"].get("agent_status")
+    if status:
+        return status
+    # Records created by the first bounded-adapter revision kept the runner
+    # status in notes. Preserve their infrastructure classification on reload.
+    try:
+        notes = json.loads(run.get("notes") or "{}")
+        return notes.get("agent", {}).get("status", "completed")
+    except (TypeError, ValueError, AttributeError):
+        return "completed"
+
+
 def _score_group(runs: list[dict[str, Any]]) -> dict[str, Any]:
-    verify_scored = [r for r in runs if r["result"]["verify"] in ("pass", "fail")]
-    check_scored = [r for r in runs if r["result"]["check"] in ("pass", "fail")]
-    verify_pass = sum(1 for r in runs if r["result"]["verify"] == "pass")
-    check_fail = sum(1 for r in runs if r["result"]["check"] == "fail")
+    completed = [
+        r for r in runs
+        if _agent_status(r) == "completed"
+    ]
+    verify_scored = [r for r in completed if r["result"]["verify"] in ("pass", "fail")]
+    check_scored = [r for r in completed if r["result"]["check"] in ("pass", "fail")]
+    verify_pass = sum(1 for r in verify_scored if r["result"]["verify"] == "pass")
+    check_fail = sum(1 for r in check_scored if r["result"]["check"] == "fail")
     first_pass = sum(
         1
-        for r in runs
+        for r in completed
         if r["result"]["verify"] == "pass"
         and r["result"]["repair_rounds"] == 0
         and r["result"]["replan"] is False
     )
-    repair = [r["result"]["repair_rounds"] for r in runs]
-    quota_observed = [
-        r
-        for r in runs
-        if (r.get("usage") or {}).get("subscription_quota_delta") is not None
-    ]
-    quota = [float(r["usage"]["subscription_quota_delta"]) for r in quota_observed]
-    quota_verified = sum(1 for r in quota_observed if r["result"]["verify"] == "pass")
+    repair = [r["result"]["repair_rounds"] for r in completed]
+    quota = quota_metrics(completed)
     return {
         "n": len(runs),
+        "n_completed": len(completed),
+        "agent_status": {
+            status: sum(
+                1 for r in runs
+                if _agent_status(r) == status
+            )
+            for status in ("completed", "agent_failed", "timeout", "unavailable")
+        },
         "verify_pass": _rate(verify_pass, len(verify_scored)),
         "scope_violation": _rate(check_fail, len(check_scored)),
         "first_pass": _rate(first_pass, len(verify_scored)),
         "mean_repair_rounds": (sum(repair) / len(repair)) if repair else None,
-        "quota_consumed": sum(quota),
-        "quota_per_verified_task": (sum(quota) / quota_verified) if quota_verified > 0 else None,
-        "n_quota_reported": len(quota),
-        "quota_coverage": len(quota_observed) / len(runs) if runs else None,
-        "n_quota_verified": quota_verified,
+        **quota,
+    }
+
+
+def quota_metrics(runs: list[dict[str, Any]]) -> dict[str, Any]:
+    """Aggregate only explicit comparable units with usable provenance.
+
+    Legacy numeric observations without context remain visible in coverage but
+    cannot establish a sum. An observed zero is valid; absent usage is not zero.
+    """
+    reported = [r for r in runs if (r.get("usage") or {}).get("subscription_quota_delta") is not None]
+    cohorts: dict[tuple[str, ...], list[dict[str, Any]]] = defaultdict(list)
+    for run in reported:
+        usage = run["usage"]
+        context = usage.get("quota_context")
+        if context and usage.get("source_confidence") in ("authoritative", "reported"):
+            cohorts[tuple(context[field] for field in QUOTA_CONTEXT_REQUIRED)].append(run)
+    groups = []
+    for key, group in sorted(cohorts.items()):
+        consumed = sum(float(r["usage"]["subscription_quota_delta"]) for r in group)
+        successes = sum(r["result"]["verify"] == "pass" for r in group)
+        groups.append({
+            "context": dict(zip(QUOTA_CONTEXT_REQUIRED, key)),
+            "n": len(group), "n_verified": successes,
+            "quota_consumed": consumed,
+            "quota_per_verified_task": consumed / successes if successes else None,
+        })
+    eligible = sum(g["n"] for g in groups)
+    single = groups[0] if len(groups) == 1 else None
+    return {
+        "quota_consumed": single["quota_consumed"] if single else None,
+        "quota_per_verified_task": single["quota_per_verified_task"] if single else None,
+        "n_quota_reported": len(reported),
+        "n_quota_eligible": eligible,
+        "n_quota_unclassified": len(reported) - eligible,
+        "n_quota_verified": sum(g["n_verified"] for g in groups),
+        "quota_coverage": eligible / len(runs) if runs else None,
+        "quota_status": "comparable_cohort" if single else "mixed_units" if groups else "unavailable",
+        "quota_cohorts": groups,
     }
 
 
@@ -158,7 +211,7 @@ def write_capability_report(
             "The deterministic oracle proves the declared verification passed, not that the change is semantically correct.",
             "Two-arm comparison is only valid when both arms actually executed the same frozen task (controlled replay).",
             "Small samples produce wide intervals; report intervals, not point estimates.",
-            "Quota per verified task uses successes from the same quota-observed cohort; missing quota is unknown.",
+            "Quota uses the same observed cohort and explicit provider/bucket/window/unit context. Mixed units are reported separately; missing context or usage is unknown.",
             "Personal run data must stay in datasets/private/.",
         ],
     }
@@ -203,7 +256,11 @@ def _render_group(name: str, group: dict[str, Any]) -> str:
             f"95% CI `[{lo:.3f}, {hi:.3f}]`"
         )
 
-    lines = [f"### {name}", "", f"- n: {group['n']}"]
+    statuses = ", ".join(
+        f"{status}={count}" for status, count in group["agent_status"].items() if count
+    ) or "none"
+    lines = [f"### {name}", "", f"- n: {group['n']} (completed: {group['n_completed']})",
+             f"- agent status: {statuses}"]
     lines.append(fmt_rate("verify pass rate", group["verify_pass"]))
     lines.append(fmt_rate("scope violation rate", group["scope_violation"]))
     lines.append(fmt_rate("first-pass verified rate", group["first_pass"]))
@@ -211,15 +268,14 @@ def _render_group(name: str, group: dict[str, Any]) -> str:
         lines.append(f"- mean repair rounds: `{group['mean_repair_rounds']:.3f}`")
     else:
         lines.append("- mean repair rounds: null")
-    if group["quota_per_verified_task"] is not None:
-        lines.append(
-            f"- quota per verified task: `{group['quota_per_verified_task']:.4f}` "
-            f"(from {group['n_quota_verified']} verified of {group['n_quota_reported']} quota-reported runs; "
-            f"coverage `{group['quota_coverage']:.1%}`)"
-        )
-    else:
-        lines.append(
-            "- quota per verified task: null (no quota-observed verified runs; "
-            f"coverage `{group['quota_coverage']:.1%}`)"
-        )
+    coverage = "unknown" if group["quota_coverage"] is None else f"{group['quota_coverage']:.1%}"
+    lines.append(f"- quota status: {group['quota_status']}; eligible coverage `{coverage}`; "
+                 f"{group['n_quota_unclassified']} numeric observations without usable context/provenance")
+    for cohort in group["quota_cohorts"]:
+        label = json.dumps(cohort["context"], sort_keys=True)
+        ratio = cohort["quota_per_verified_task"]
+        lines.append(f"- quota per verified task ({label}): {ratio}; "
+                     f"{cohort['n_verified']} successes in {cohort['n']} observed runs")
+    if not group["quota_cohorts"]:
+        lines.append("- quota per verified task: null (no comparable observations)")
     return "\n".join(lines)

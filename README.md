@@ -127,6 +127,12 @@ not parallel implementation queues.
 - [Mutation & PBT](docs/mutation-pbt.md) — mutation-score gate and
   property-based testing instruments.
 - [Executor](docs/executor.md) — two-arm run scheduling and result mapping.
+- [Agent isolation](docs/agent-isolation.md) — why an evaluated agent is
+  sandboxed, how the profile evolved, and what it still does not cover.
+- [Seatbelt symlink probe](docs/seatbelt-symlink-probe.md) — reproducible
+  evidence that deny rules spelled through `/tmp` or `/etc` match nothing.
+- [Pilot runbook](docs/pilot-runbook.md) — living procedure for paired runs:
+  arm design, isolation probes, stop conditions, audit checklist, dated lessons.
 - [Evaluation methodology](docs/evaluation-methodology.md) — datasets,
   baselines, metrics, and counterfactual limits.
 - [Ambient companion UX](docs/ambient-companion.md) — lightweight Quota Cat

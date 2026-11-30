@@ -12,15 +12,18 @@ from typing import Any, Iterable, Mapping, Sequence
 from .constants import (
     ADVISOR_POLICIES,
     ADVISOR_ROUTE_REQUIRED,
+    AGENT_STATUSES,
     AGENT_REQUIRED,
     ARMS,
     CAPABILITY_RESULT_REQUIRED,
+    CAPABILITY_RESULT_OPTIONAL,
     CAPABILITY_RUN_OPTIONAL,
     CAPABILITY_RUN_REQUIRED,
     CAPABILITY_TASK_OPTIONAL,
     CAPABILITY_TASK_REQUIRED,
     CAPABILITY_USAGE_OPTIONAL,
     CAPABILITY_USAGE_REQUIRED,
+    QUOTA_CONTEXT_REQUIRED,
     CLASSIFICATION_OPTIONAL,
     CLASSIFICATION_REQUIRED,
     DECISION_OPTIONAL,
@@ -280,13 +283,15 @@ def _capability_result(obj: Any, path: str) -> list[str]:
     errors = _expect_object(obj, path)
     if errors:
         return errors
-    errors.extend(_closed_object(obj, path, CAPABILITY_RESULT_REQUIRED, ()))
+    errors.extend(_closed_object(obj, path, CAPABILITY_RESULT_REQUIRED, CAPABILITY_RESULT_OPTIONAL))
     errors.extend(_enum(obj.get("check"), f"{path}.check", GATE_RESULTS))
     errors.extend(_enum(obj.get("verify"), f"{path}.verify", GATE_RESULTS))
     rounds = obj.get("repair_rounds")
     if not _is_int(rounds) or rounds < 0:
         errors.append(f"{path}.repair_rounds must be an integer >= 0")
     errors.extend(_bool(obj.get("replan"), f"{path}.replan"))
+    if "agent_status" in obj and obj["agent_status"] is not None:
+        errors.extend(_enum(obj["agent_status"], f"{path}.agent_status", AGENT_STATUSES))
     return errors
 
 
@@ -297,9 +302,18 @@ def _capability_usage(obj: Any, path: str) -> list[str]:
     errors.extend(_closed_object(obj, path, CAPABILITY_USAGE_REQUIRED, CAPABILITY_USAGE_OPTIONAL))
     errors.extend(_nonempty_string(obj.get("source"), f"{path}.source"))
     errors.extend(_enum(obj.get("source_confidence"), f"{path}.source_confidence", SOURCE_CONFIDENCE))
-    for field in CAPABILITY_USAGE_OPTIONAL:
+    for field in ("reported_tokens", "subscription_quota_delta"):
         if field in obj and obj[field] is not None:
             errors.extend(_non_negative_number(obj[field], f"{path}.{field}"))
+    if "quota_context" in obj:
+        context = obj["quota_context"]
+        context_path = f"{path}.quota_context"
+        context_errors = _expect_object(context, context_path)
+        errors.extend(context_errors)
+        if not context_errors:
+            errors.extend(_closed_object(context, context_path, QUOTA_CONTEXT_REQUIRED, ()))
+            for field in QUOTA_CONTEXT_REQUIRED:
+                errors.extend(_nonempty_string(context.get(field), f"{context_path}.{field}"))
     return errors
 
 
